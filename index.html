@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Рейтинг студентів (PDF)</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h1>Зчитувач PDF рейтингу студентів</h1>
+
+    <div class="upload-block">
+      <label for="pdfInput">Оберіть PDF-файл рейтингу:</label>
+      <input type="file" id="pdfInput" accept=".pdf,application/pdf">
+    </div>
+
+    <p id="status" class="status"></p>
+
+    <div id="docTitle" class="doc-title"></div>
+
+    <div id="tableContainer" class="table-container">
+      <table id="ratingTable">
+        <thead></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
