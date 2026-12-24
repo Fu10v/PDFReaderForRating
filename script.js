@@ -174,13 +174,9 @@ function parseRatingTable(pages) {
   const columnBoundaries = [];
   for (let columnIndex = 0; columnIndex < headerColumns.length - 1; columnIndex++) {
     const currentColumnCenter =
-      (headerColumns[columnIndex].coordinateX +
-        headerColumns[columnIndex].endCoordinateX) /
-      2;
+      (headerColumns[columnIndex].coordinateX + headerColumns[columnIndex].endCoordinateX) / 2;
     const nextColumnCenter =
-      (headerColumns[columnIndex + 1].coordinateX +
-        headerColumns[columnIndex + 1].endCoordinateX) /
-      2;
+      (headerColumns[columnIndex + 1].coordinateX + headerColumns[columnIndex + 1].endCoordinateX) / 2;
     columnBoundaries.push((currentColumnCenter + nextColumnCenter) / 2);
   }
 
@@ -211,18 +207,14 @@ function parseRatingTable(pages) {
             break;
           }
         }
-        cells[targetColumnIndex] = cells[targetColumnIndex]
-          ? `${cells[targetColumnIndex]} ${chunk.text}`
-          : chunk.text;
+        cells[targetColumnIndex] = cells[targetColumnIndex] ? `${cells[targetColumnIndex]} ${chunk.text}` : chunk.text;
       }
 
       if (rows.length > 0 && !cells[1] && !cells[2]) {
         const previousRow = rows[rows.length - 1];
         cells.forEach((cellValue, columnIndex) => {
           if (cellValue) {
-            previousRow[columnIndex] = previousRow[columnIndex]
-              ? `${previousRow[columnIndex]} ${cellValue}`
-              : cellValue;
+            previousRow[columnIndex] = previousRow[columnIndex] ? `${previousRow[columnIndex]} ${cellValue}` : cellValue;
           }
         });
       } else {
@@ -237,9 +229,7 @@ function parseRatingTable(pages) {
 function isHeaderLine(line) {
   const lowerCaseText = line.fullText.toLowerCase();
   return (
-    /п\.?\s*і\.?\s*б/.test(lowerCaseText) &&
-    /рейтинг/.test(lowerCaseText) &&
-    /груп/.test(lowerCaseText)
+    /п\.?\s*і\.?\s*б/.test(lowerCaseText) && /рейтинг/.test(lowerCaseText) && /груп/.test(lowerCaseText)
   );
 }
 
