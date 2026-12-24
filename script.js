@@ -59,9 +59,7 @@ function groupItemsToLines(textItems) {
     }));
 
   tokens.sort((firstToken, secondToken) =>
-    Math.abs(secondToken.coordinateY - firstToken.coordinateY) > 4
-      ? secondToken.coordinateY - firstToken.coordinateY
-      : firstToken.coordinateX - secondToken.coordinateX
+    Math.abs(secondToken.coordinateY - firstToken.coordinateY) > 4 ? secondToken.coordinateY - firstToken.coordinateY : firstToken.coordinateX - secondToken.coordinateX
   );
 
   const lines = [];
@@ -125,7 +123,14 @@ function parseRatingTable(pages) {
   let headerLineIndex = -1;
 
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
-    const foundIndex = pages[pageIndex].findIndex(isHeaderLine);
+    const foundIndex = pages[pageIndex].findIndex((line) => {
+      const lowerCaseText = line.fullText.toLowerCase();
+      return (
+        /п\.?\s*і\.?\s*б/.test(lowerCaseText) &&
+        /рейтинг/.test(lowerCaseText) &&
+        /груп/.test(lowerCaseText)
+      );
+    });
     if (foundIndex !== -1) {
       headerPageIndex = pageIndex;
       headerLineIndex = foundIndex;
@@ -150,7 +155,13 @@ function parseRatingTable(pages) {
   let dataStartIndex = headerLineIndex + 1;
 
   const nextLine = pages[headerPageIndex][dataStartIndex];
-  if (isHeaderSecondLine(nextLine, headerLine)) {
+  const isHeaderContinuation =
+    nextLine &&
+    headerLine.coordinateY - nextLine.coordinateY <= 25 &&
+    /інформац/i.test(nextLine.fullText) &&
+    !/\d+[.,]\d+/.test(nextLine.fullText);
+
+  if (isHeaderContinuation) {
     for (const chunk of nextLine.chunks) {
       const chunkCenter = (chunk.coordinateX + chunk.endCoordinateX) / 2;
       let nearestColumnIndex = 0;
@@ -214,7 +225,9 @@ function parseRatingTable(pages) {
         const previousRow = rows[rows.length - 1];
         cells.forEach((cellValue, columnIndex) => {
           if (cellValue) {
-            previousRow[columnIndex] = previousRow[columnIndex] ? `${previousRow[columnIndex]} ${cellValue}` : cellValue;
+            previousRow[columnIndex] = previousRow[columnIndex]
+              ? `${previousRow[columnIndex]} ${cellValue}`
+              : cellValue;
           }
         });
       } else {
@@ -224,19 +237,6 @@ function parseRatingTable(pages) {
   }
 
   return { titleLines, headers, rows };
-}
-
-function isHeaderLine(line) {
-  const lowerCaseText = line.fullText.toLowerCase();
-  return (
-    /п\.?\s*і\.?\s*б/.test(lowerCaseText) && /рейтинг/.test(lowerCaseText) && /груп/.test(lowerCaseText)
-  );
-}
-
-function isHeaderSecondLine(line, headerLine) {
-  if (!line || !headerLine) return false;
-  if (headerLine.coordinateY - line.coordinateY > 25) return false;
-  return /інформац/i.test(line.fullText) && !/\d+[.,]\d+/.test(line.fullText);
 }
 
 function renderTable(titleLines, headers, rows) {
