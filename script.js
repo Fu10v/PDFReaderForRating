@@ -1,249 +1,286 @@
-pdfjsLib.GlobalWorkerOptions.workerSrc ="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-const pdfInput = document.getElementById("pdfInput");
-const statusEl = document.getElementById("status");
-const docTitleEl = document.getElementById("docTitle");
-const tableContainer = document.getElementById("tableContainer");
-const tableHead = document.querySelector("#ratingTable thead");
-const tableBody = document.querySelector("#ratingTable tbody");
+const pdfFileInput = document.getElementById("pdfInput");
+const statusElement = document.getElementById("status");
+const documentTitleElement = document.getElementById("docTitle");
+const tableContainerElement = document.getElementById("tableContainer");
+const tableHeadElement = document.querySelector("#ratingTable thead");
+const tableBodyElement = document.querySelector("#ratingTable tbody");
 
-pdfInput.addEventListener("change", (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
+pdfFileInput.addEventListener("change", handleFileSelection);
 
-  if (!file.name.toLowerCase().endsWith(".pdf")) {
+function handleFileSelection(event) {
+  const selectedFile = event.target.files[0];
+  if (!selectedFile) return;
+
+  if (!selectedFile.name.toLowerCase().endsWith(".pdf")) {
     setStatus("Оберіть файл формату PDF.", true);
     return;
   }
 
   setStatus("Зчитування файлу...");
 
-  const reader = new FileReader();
-  reader.onload = () => readPdf(reader.result);
-  reader.onerror = () => setStatus("Помилка читання файлу.", true);
-  reader.readAsArrayBuffer(file);
-});
+  const fileReader = new FileReader();
+  fileReader.onload = () => readPdfFile(fileReader.result);
+  fileReader.onerror = () => setStatus("Помилка читання файлу.", true);
+  fileReader.readAsArrayBuffer(selectedFile);
+}
 
-async function readPdf(arrayBuffer) {
+async function readPdfFile(arrayBuffer) {
   try {
-    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+    const pdfDocument = await pdfjsLib.getDocument({
+      data: new Uint8Array(arrayBuffer)
+    }).promise;
     const pages = [];
 
-    for (let p = 1; p <= pdf.numPages; p++) {
-      const page = await pdf.getPage(p);
-      const content = await page.getTextContent();
-      pages.push(groupItemsToLines(content.items));
+    for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber++) {
+      const currentPage = await pdfDocument.getPage(pageNumber);
+      const textContent = await currentPage.getTextContent();
+      pages.push(groupItemsToLines(textContent.items));
     }
 
-    const data = parseRatingTable(pages);
-    renderTable(data.titleLines, data.headers, data.rows);
-    setStatus(`Готово. Записів: ${data.rows.length}.`);
-  } catch (err) {
-    console.error(err);
+    const parsedData = parseRatingTable(pages);
+    renderTable(parsedData.titleLines, parsedData.headers, parsedData.rows);
+    setStatus(`Готово. Записів: ${parsedData.rows.length}.`);
+  } catch (error) {
+    console.error(error);
     setStatus("Не вдалося прочитати PDF.", true);
   }
 }
 
-function groupItemsToLines(items) {
-  const tokens = items
-    .filter((item) => item.str && item.str.trim() !== "")
-    .map((item) => ({
-      str: item.str,
-      x: item.transform[4],
-      y: item.transform[5],
-      xEnd: item.transform[4] + (item.width || 0)
+function groupItemsToLines(textItems) {
+  const tokens = textItems
+    .filter((textItem) => textItem.str && textItem.str.trim() !== "")
+    .map((textItem) => ({
+      text: textItem.str,
+      coordinateX: textItem.transform[4],
+      coordinateY: textItem.transform[5],
+      endCoordinateX: textItem.transform[4] + (textItem.width || 0)
     }));
 
-  tokens.sort((a, b) => (Math.abs(b.y - a.y) > 4 ? b.y - a.y : a.x - b.x));
+  tokens.sort((firstToken, secondToken) =>
+    Math.abs(secondToken.coordinateY - firstToken.coordinateY) > 4
+      ? secondToken.coordinateY - firstToken.coordinateY
+      : firstToken.coordinateX - secondToken.coordinateX
+  );
 
   const lines = [];
   for (const token of tokens) {
-    const last = lines[lines.length - 1];
-    if (last && Math.abs(token.y - last.y) <= 4) {
-      last.items.push(token);
+    const lastLine = lines[lines.length - 1];
+    if (lastLine && Math.abs(token.coordinateY - lastLine.coordinateY) <= 4) {
+      lastLine.items.push(token);
     } else {
-      lines.push({ y: token.y, items: [token] });
+      lines.push({ coordinateY: token.coordinateY, items: [token] });
     }
   }
 
   return lines.map((line) => {
-    line.items.sort((a, b) => a.x - b.x);
+    line.items.sort(
+      (firstItem, secondItem) => firstItem.coordinateX - secondItem.coordinateX
+    );
     const chunks = [];
 
-    for (const item of line.items) {
-      const prev = chunks[chunks.length - 1];
-      if (!prev) {
-        chunks.push({ text: item.str, x: item.x, xEnd: item.xEnd });
+    for (const textItem of line.items) {
+      const previousChunk = chunks[chunks.length - 1];
+      if (!previousChunk) {
+        chunks.push({
+          text: textItem.text,
+          coordinateX: textItem.coordinateX,
+          endCoordinateX: textItem.endCoordinateX
+        });
         continue;
       }
 
-      const gap = item.x - prev.xEnd;
-      if (gap <= 8) {
-        prev.text += (gap > 1.5 ? " " : "") + item.str;
-        prev.xEnd = Math.max(prev.xEnd, item.xEnd);
+      const horizontalGap = textItem.coordinateX - previousChunk.endCoordinateX;
+      if (horizontalGap <= 8) {
+        previousChunk.text += (horizontalGap > 1.5 ? " " : "") + textItem.text;
+        previousChunk.endCoordinateX = Math.max(
+          previousChunk.endCoordinateX,
+          textItem.endCoordinateX
+        );
       } else {
-        chunks.push({ text: item.str, x: item.x, xEnd: item.xEnd });
+        chunks.push({
+          text: textItem.text,
+          coordinateX: textItem.coordinateX,
+          endCoordinateX: textItem.endCoordinateX
+        });
       }
     }
 
-    const cleanChunks = chunks.map((c) => ({
-      ...c,
-      text: c.text.replace(/\s+/g, " ").trim()
+    const cleanChunks = chunks.map((chunk) => ({
+      ...chunk,
+      text: chunk.text.replace(/\s+/g, " ").trim()
     }));
 
     return {
-      y: line.y,
+      coordinateY: line.coordinateY,
       chunks: cleanChunks,
-      fullText: cleanChunks.map((c) => c.text).join(" ")
+      fullText: cleanChunks.map((chunk) => chunk.text).join(" ")
     };
   });
 }
 
-function isHeaderLine(line) {
-  const t = line.fullText.toLowerCase();
-  return /п\.?\s*і\.?\s*б/.test(t) && /рейтинг/.test(t) && /груп/.test(t);
-}
-
-function isHeaderSecondLine(line, headerLine) {
-  if (!line || !headerLine) return false;
-  if (headerLine.y - line.y > 25) return false;
-  return /інформац/i.test(line.fullText) && !/\d+[.,]\d+/.test(line.fullText);
-}
-
 function parseRatingTable(pages) {
-  let headerPage = 0;
-  let headerIndex = -1;
+  let headerPageIndex = 0;
+  let headerLineIndex = -1;
 
-  for (let p = 0; p < pages.length; p++) {
-    const idx = pages[p].findIndex(isHeaderLine);
-    if (idx !== -1) {
-      headerPage = p;
-      headerIndex = idx;
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+    const foundIndex = pages[pageIndex].findIndex(isHeaderLine);
+    if (foundIndex !== -1) {
+      headerPageIndex = pageIndex;
+      headerLineIndex = foundIndex;
       break;
     }
   }
 
-  if (headerIndex === -1) {
+  if (headerLineIndex === -1) {
     return {
       titleLines: [],
       headers: ["Вміст"],
-      rows: pages.flat().map((l) => [l.fullText])
+      rows: pages.flat().map((line) => [line.fullText])
     };
   }
 
-  const titleLines = pages[headerPage].slice(0, headerIndex).map((l) => l.fullText);
-  const headerCols = pages[headerPage][headerIndex].chunks.map((c) => ({ ...c }));
-  let startIdx = headerIndex + 1;
+  const titleLines = pages[headerPageIndex]
+    .slice(0, headerLineIndex)
+    .map((line) => line.fullText);
 
-  const nextLine = pages[headerPage][startIdx];
-  if (isHeaderSecondLine(nextLine, pages[headerPage][headerIndex])) {
+  const headerLine = pages[headerPageIndex][headerLineIndex];
+  const headerColumns = headerLine.chunks.map((chunk) => ({ ...chunk }));
+  let dataStartIndex = headerLineIndex + 1;
+
+  const nextLine = pages[headerPageIndex][dataStartIndex];
+  if (isHeaderSecondLine(nextLine, headerLine)) {
     for (const chunk of nextLine.chunks) {
-      const center = (chunk.x + chunk.xEnd) / 2;
-      let bestIdx = 0;
-      let minDist = Infinity;
+      const chunkCenter = (chunk.coordinateX + chunk.endCoordinateX) / 2;
+      let nearestColumnIndex = 0;
+      let minimumDistance = Infinity;
 
-      headerCols.forEach((col, idx) => {
-        const colCenter = (col.x + col.xEnd) / 2;
-        const dist = Math.abs(colCenter - center);
-        if (dist < minDist) {
-          minDist = dist;
-          bestIdx = idx;
+      headerColumns.forEach((headerColumn, columnIndex) => {
+        const columnCenter =
+          (headerColumn.coordinateX + headerColumn.endCoordinateX) / 2;
+        const distance = Math.abs(columnCenter - chunkCenter);
+        if (distance < minimumDistance) {
+          minimumDistance = distance;
+          nearestColumnIndex = columnIndex;
         }
       });
 
-      headerCols[bestIdx].text += " " + chunk.text;
+      headerColumns[nearestColumnIndex].text += " " + chunk.text;
     }
-    startIdx++;
+    dataStartIndex++;
   }
 
-  const boundaries = [];
-  for (let i = 0; i < headerCols.length - 1; i++) {
-    const c1 = (headerCols[i].x + headerCols[i].xEnd) / 2;
-    const c2 = (headerCols[i + 1].x + headerCols[i + 1].xEnd) / 2;
-    boundaries.push((c1 + c2) / 2);
+  const columnBoundaries = [];
+  for (let columnIndex = 0; columnIndex < headerColumns.length - 1; columnIndex++) {
+    const currentColumnCenter =
+      (headerColumns[columnIndex].coordinateX +
+        headerColumns[columnIndex].endCoordinateX) /
+      2;
+    const nextColumnCenter =
+      (headerColumns[columnIndex + 1].coordinateX +
+        headerColumns[columnIndex + 1].endCoordinateX) /
+      2;
+    columnBoundaries.push((currentColumnCenter + nextColumnCenter) / 2);
   }
 
-  const headers = headerCols.map((c) => c.text);
+  const headers = headerColumns.map((headerColumn) => headerColumn.text);
   const rows = [];
 
-  for (let p = headerPage; p < pages.length; p++) {
-    const lines = pages[p];
-    let i = p === headerPage ? startIdx : 0;
+  for (let pageIndex = headerPageIndex; pageIndex < pages.length; pageIndex++) {
+    const pageLines = pages[pageIndex];
+    const firstLineIndex = pageIndex === headerPageIndex ? dataStartIndex : 0;
 
-    while (i < lines.length) {
-      const line = lines[i];
+    for (let lineIndex = firstLineIndex; lineIndex < pageLines.length; lineIndex++) {
+      const currentLine = pageLines[lineIndex];
 
-      if (isHeaderLine(line)) {
-        i++;
-        if (isHeaderSecondLine(lines[i], line)) i++;
-        continue;
-      }
-
-      if (line.y < 40 && /^\d+$/.test(line.fullText)) {
-        i++;
+      if (currentLine.coordinateY < 40 && /^\d+$/.test(currentLine.fullText)) {
         continue;
       }
 
       const cells = new Array(headers.length).fill("");
-      for (const chunk of line.chunks) {
-        let col = boundaries.length;
-        for (let b = 0; b < boundaries.length; b++) {
-          if (chunk.x < boundaries[b]) {
-            col = b;
+      for (const chunk of currentLine.chunks) {
+        let targetColumnIndex = columnBoundaries.length;
+        for (
+          let boundaryIndex = 0;
+          boundaryIndex < columnBoundaries.length;
+          boundaryIndex++
+        ) {
+          if (chunk.coordinateX < columnBoundaries[boundaryIndex]) {
+            targetColumnIndex = boundaryIndex;
             break;
           }
         }
-        cells[col] = cells[col] ? `${cells[col]} ${chunk.text}` : chunk.text;
+        cells[targetColumnIndex] = cells[targetColumnIndex]
+          ? `${cells[targetColumnIndex]} ${chunk.text}`
+          : chunk.text;
       }
 
-      if (rows.length > 0 && !cells[0] && !cells[1]) {
-        const prev = rows[rows.length - 1];
-        cells.forEach((val, idx) => {
-          if (val) prev[idx] = prev[idx] ? `${prev[idx]} ${val}` : val;
+      if (rows.length > 0 && !cells[1] && !cells[2]) {
+        const previousRow = rows[rows.length - 1];
+        cells.forEach((cellValue, columnIndex) => {
+          if (cellValue) {
+            previousRow[columnIndex] = previousRow[columnIndex]
+              ? `${previousRow[columnIndex]} ${cellValue}`
+              : cellValue;
+          }
         });
       } else {
         rows.push(cells);
       }
-
-      i++;
     }
   }
 
   return { titleLines, headers, rows };
 }
 
-function renderTable(titleLines, headers, rows) {
-  docTitleEl.innerHTML = "";
-  for (const text of titleLines) {
-    const p = document.createElement("p");
-    p.textContent = text;
-    docTitleEl.appendChild(p);
-  }
-
-  tableHead.innerHTML = "";
-  const trHead = document.createElement("tr");
-  for (const h of headers) {
-    const th = document.createElement("th");
-    th.textContent = h;
-    trHead.appendChild(th);
-  }
-  tableHead.appendChild(trHead);
-
-  tableBody.innerHTML = "";
-  for (const row of rows) {
-    const tr = document.createElement("tr");
-    for (const cell of row) {
-      const td = document.createElement("td");
-      td.textContent = cell;
-      tr.appendChild(td);
-    }
-    tableBody.appendChild(tr);
-  }
-
-  tableContainer.style.display = "block";
+function isHeaderLine(line) {
+  const lowerCaseText = line.fullText.toLowerCase();
+  return (
+    /п\.?\s*і\.?\s*б/.test(lowerCaseText) &&
+    /рейтинг/.test(lowerCaseText) &&
+    /груп/.test(lowerCaseText)
+  );
 }
 
-function setStatus(msg, isError = false) {
-  statusEl.textContent = msg;
-  statusEl.className = isError ? "status error" : "status";
+function isHeaderSecondLine(line, headerLine) {
+  if (!line || !headerLine) return false;
+  if (headerLine.coordinateY - line.coordinateY > 25) return false;
+  return /інформац/i.test(line.fullText) && !/\d+[.,]\d+/.test(line.fullText);
+}
+
+function renderTable(titleLines, headers, rows) {
+  documentTitleElement.innerHTML = "";
+  for (const titleLine of titleLines) {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = titleLine;
+    documentTitleElement.appendChild(paragraph);
+  }
+
+  tableHeadElement.innerHTML = "";
+  const headerRow = document.createElement("tr");
+  for (const headerText of headers) {
+    const headerCell = document.createElement("th");
+    headerCell.textContent = headerText;
+    headerRow.appendChild(headerCell);
+  }
+  tableHeadElement.appendChild(headerRow);
+
+  tableBodyElement.innerHTML = "";
+  for (const row of rows) {
+    const tableRow = document.createElement("tr");
+    for (const cellText of row) {
+      const tableCell = document.createElement("td");
+      tableCell.textContent = cellText;
+      tableRow.appendChild(tableCell);
+    }
+    tableBodyElement.appendChild(tableRow);
+  }
+
+  tableContainerElement.style.display = "block";
+}
+
+function setStatus(message, isError = false) {
+  statusElement.textContent = message;
+  statusElement.className = isError ? "status error" : "status";
 }
